@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://b6hjwg7nybgbw"]
+
+[ext_resource type="Script" uid="uid://bv1bnx7d8okld" path="res://scripts/player/player.gd" id="1_controller"]
+[ext_resource type="PackedScene" uid="uid://hsceevol0mbv" path="res://assets/characters/StylAlice.glb" id="2_model"]
+[ext_resource type="AnimationLibrary" path="res://assets/animations/player_combat.tres" id="3_combat"]
+[ext_resource type="PackedScene" uid="uid://djk0mxm7louxr" path="res://assets/models/andie_sword.glb" id="4_sword"]
+[ext_resource type="PackedScene" path="res://scenes/player/blade_effects.tscn" id="5_effects"]
+
+[sub_resource type="CylinderShape3D" id="Cylinder_player"]
+height = 1.8
+radius = 0.3
+
+[sub_resource type="BoxShape3D" id="Strike_box"]
+size = Vector3(1.65, 1.25, 1.55)
+
+[node name="player" type="CharacterBody3D" unique_id=1373549304]
+script = ExtResource("1_controller")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1256939846]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Cylinder_player")
+
+[node name="visuals" type="Node3D" parent="." unique_id=2064405595]
+
+[node name="Strike" type="ShapeCast3D" parent="visuals" unique_id=421604306]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, -0.93)
+enabled = false
+shape = SubResource("Strike_box")
+target_position = Vector3(0, 0, 0)
+collision_mask = 2
+
+[node name="player" parent="visuals" unique_id=774579059 instance=ExtResource("2_model")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="RightGrip" type="BoneAttachment3D" parent="visuals/player/Rig/Skeleton3D" unique_id=314141047]
+bone_name = "RightHand"
+
+[node name="RightSword" parent="visuals/player/Rig/Skeleton3D/RightGrip" unique_id=996563464 instance=ExtResource("4_sword")]
+transform = Transform3D(-0.113385, 0.987954, 0.105316, -0.987954, -0.123347, 0.093451, 0.105316, -0.093451, 0.990038, 0.1336, 0.047114, -0.04088)
+
+[node name="LeftGrip" type="BoneAttachment3D" parent="visuals/player/Rig/Skeleton3D" unique_id=1997434314]
+bone_name = "LeftHand"
+
+[node name="LeftSword" parent="visuals/player/Rig/Skeleton3D/LeftGrip" unique_id=961456324 instance=ExtResource("4_sword")]
+transform = Transform3D(-0.11338, -0.987955, -0.105308, 0.987955, -0.12334, 0.093445, -0.105308, -0.093445, 0.990039, -0.1336, 0.047115, -0.040879)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="visuals/player" unique_id=1574655363]
+libraries/combat = ExtResource("3_combat")
+
+[node name="BladeEffects" parent="visuals" unique_id=1074982643 instance=ExtResource("5_effects")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0.25, 0)
+
+[node name="camera_point" type="Node3D" parent="." unique_id=150269022]
+transform = Transform3D(1, 0, 0, 0, 0.8660254, 0.5, 0, -0.5, 0.8660254, 0, 6.385, 9.5)
+
+[editable path="visuals/player"]

@@ -1,0 +1,58 @@
+[gd_scene format=3 uid="uid://crsxkp4ea4xa"]
+
+[ext_resource type="Script" uid="uid://b2qvuko4ivv50" path="res://scripts/camera_rig.gd" id="1_rig"]
+[ext_resource type="Shader" uid="uid://bl8lsxm7fsew5" path="res://assets/shaders/forground_shader.gdshader" id="2_vignette"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
+shader = ExtResource("2_vignette")
+shader_parameter/MULTIPLIER = 0.955
+shader_parameter/SCALE = 0.849
+shader_parameter/SOFTNESS = 0.45
+shader_parameter/BASE_OPACITY = 1.0
+
+[node name="camera_rig" type="Node3D" unique_id=790219289]
+script = ExtResource("1_rig")
+
+[node name="base_camera" type="Camera3D" parent="." unique_id=987974574]
+cull_mask = 0
+projection = 1
+current = true
+size = 18.0
+
+[node name="background_viewport_container" type="SubViewportContainer" parent="base_camera" unique_id=292098174]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="background_viewport" type="SubViewport" parent="base_camera/background_viewport_container" unique_id=1845698189]
+handle_input_locally = false
+size = Vector2i(1152, 648)
+render_target_update_mode = 4
+
+[node name="background_camera" type="Camera3D" parent="base_camera/background_viewport_container/background_viewport" unique_id=1591457323]
+cull_mask = 1
+current = true
+
+[node name="forground_viewport_container" type="SubViewportContainer" parent="base_camera" unique_id=1406424396]
+material = SubResource("ShaderMaterial_vignette")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="forground_viewport" type="SubViewport" parent="base_camera/forground_viewport_container" unique_id=1113547901]
+transparent_bg = true
+handle_input_locally = false
+size = Vector2i(1152, 648)
+render_target_update_mode = 4
+
+[node name="forground_camera" type="Camera3D" parent="base_camera/forground_viewport_container/forground_viewport" unique_id=1873657938]
+cull_mask = 2
+current = true

@@ -1,0 +1,262 @@
+--- a/bridge/src/lib.rs
++++ b/bridge/src/lib.rs
+@@ -33,7 +33,7 @@
+         self.base_mut().set_physics_process_priority(-100);
+         let port = std::env::var("GODOT_GATEWAY_PORT").ok()
+             .and_then(|s| s.parse::<u16>().ok()).unwrap_or(8767);
+-        self.actions = ["left", "right", "forward", "back", "jump"].iter().map(|action| {
++        self.actions = ["left", "right", "forward", "back", "roll", "attack"].iter().map(|action| {
+             let default_name = format!("gateway_{action}");
+             let setting = format!("three_gateway/actions/{action}");
+             let name = ProjectSettings::singleton().get_setting_ex(&setting)
+--- a/bridge/src/server.rs
++++ b/bridge/src/server.rs
+@@ -21,7 +21,7 @@
+ #[derive(Default)]
+ struct Keys {
+     held: u8,
+-    jump_edge: u8,
++    action_edges: u8,
+ }
+ 
+ #[derive(Clone)]
+@@ -98,7 +98,7 @@
+     pub fn keys(&self) -> u8 {
+         let mut keys = self.app.0.keys.lock().unwrap();
+         keys.values_mut().fold(0, |mask, client| {
+-            mask | client.held | std::mem::take(&mut client.jump_edge)
++            mask | client.held | std::mem::take(&mut client.action_edges)
+         })
+     }
+ }
+@@ -182,11 +182,11 @@
+     let id = app.0.next_client.fetch_add(1, Ordering::Relaxed);
+     while let Some(Ok(message)) = socket.recv().await {
+         match message {
+-            Message::Binary(data) if data.len() == 1 && data[0] < 32 => {
++            Message::Binary(data) if data.len() == 1 && data[0] < 64 => {
+                 let mask = data[0];
+                 let mut keys = app.0.keys.lock().unwrap();
+                 let client = keys.entry(id).or_default();
+-                client.jump_edge |= mask & !client.held & 16;
++                client.action_edges |= mask & !client.held & (16 | 32);
+                 client.held = mask;
+             }
+             Message::Ping(_) | Message::Pong(_) => continue,
+--- a/viewer/client.js
++++ b/viewer/client.js
+@@ -6,7 +6,7 @@
+ const mobile = matchMedia('(any-pointer:coarse)').matches;
+ const wasm = document.documentElement.dataset.backend==='wasm';
+ let engine, inputSocket, poseSocket, generation=0;
+-let packet, fresh=false, view, mask=0, jumpEdge=0;
++let packet, fresh=false, view, mask=0, actionEdges=0;
+ let startTime=0, frames=0, gameReady=false, transformOffset=null;
+ const size={width:1,height:1};
+ function resize() {
+@@ -47,7 +47,7 @@
+     packet.set(engine.rtenv.HEAPU8.subarray(Number(pointer),Number(pointer)+Number(length)));
+     fresh=true;
+   },
+-  takeKeys() {const result=mask | jumpEdge;jumpEdge=0;return result;},
++  takeKeys() {const result=mask | actionEdges;actionEdges=0;return result;},
+   snapshot() {
+     if(!packet || !gameReady) return null;
+     return {tick:new DataView(packet.buffer).getUint32(8,true),
+@@ -71,14 +71,16 @@
+   requestAnimationFrame(render);
+ }
+ 
+-const keyBits={KeyA:1,ArrowLeft:1,KeyD:2,ArrowRight:2,KeyW:4,ArrowUp:4,KeyS:8,ArrowDown:8,Space:16};
++const keyBits={KeyA:1,ArrowLeft:1,KeyD:2,ArrowRight:2,KeyW:4,ArrowUp:4,KeyS:8,ArrowDown:8,Space:16,KeyJ:32};
+ const held=new Set();
+-const stick=get('stick'), knob=stick.firstElementChild, jump=get('jump');
+-let stickId=null, jumpId=null, direction=0;
++const stick=get('stick'), knob=stick.firstElementChild;
++let stickId=null, direction=0;
++const actionPointers=new Map();
+ function update() {
+-  let next=direction | (jumpId===null?0:16);
++  let next=direction;
++  for(const bit of actionPointers.values())next|=bit;
+   for(const key of held)next|=keyBits[key];
+-  jumpEdge|=next & ~mask & 16;
++  actionEdges|=next & ~mask & (16|32);
+   if(next!==mask && inputSocket?.readyState===WebSocket.OPEN) inputSocket.send(Uint8Array.of(next));
+   mask=next;
+ }
+@@ -106,11 +108,22 @@
+ stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
+   if(e.pointerId===stickId){stickId=null;direction=0;knob.style.transform='';update();}
+ };
+-jump.onpointerdown=e=>{if(jumpId===null){jumpId=e.pointerId;jump.setPointerCapture(jumpId);jump.classList.add('pressed');update();}};
+-jump.onpointerup=jump.onpointercancel=jump.onlostpointercapture=e=>{
+-  if(e.pointerId===jumpId){jumpId=null;jump.classList.remove('pressed');update();}
+-};
+-function reset() {held.clear();direction=0;stickId=jumpId=null;update();jumpEdge=0;knob.style.transform='';jump.classList.remove('pressed');}
++function bindAction(element, bit, canvas=false) {
++  element.onpointerdown=e=>{
++    if(e.button!==0 || (canvas && e.pointerType==='touch'))return;
++    element.setPointerCapture(e.pointerId);
++    actionPointers.set(e.pointerId,bit);
++    update();
++  };
++  element.onpointerup=element.onpointercancel=element.onlostpointercapture=e=>{
++    actionPointers.delete(e.pointerId);
++    update();
++  };
++}
++bindAction(get('roll'),16);
++bindAction(get('attack'),32);
++bindAction(get('webgl'),32,true);
++function reset() {held.clear();direction=0;stickId=null;actionPointers.clear();update();actionEdges=0;knob.style.transform='';}
+ addEventListener('blur',reset);
+ document.addEventListener('visibilitychange',()=>{reset();view?.reset();startTime=performance.now();frames=0;});
+ const full=get('fullscreen'),root=document.documentElement;
+--- a/viewer/index.html
++++ b/viewer/index.html
+@@ -2,9 +2,9 @@
+ <html lang="en" data-backend="native">
+ <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+-<title>Godot · Three.js Gateway</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./game.css"></head>
++<title>Godot RPG Character Controller</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./game.css"></head>
+-<body><canvas id="simulation" width="1" height="1" tabindex="-1" aria-hidden="true"></canvas>
++<body><canvas id="simulation" width="0" height="0" tabindex="-1" aria-hidden="true"></canvas>
+ <canvas id="webgl" aria-label="Game"></canvas><div id="status" role="status">Connecting…</div>
+ <div id="top"><button id="fullscreen" type="button">Fullscreen</button><output id="fps">… FPS</output></div>
+-<div id="stick" aria-label="Move"><i></i></div><button id="jump" type="button">Jump</button>
+-<div id="keys">WASD / arrows · Space to jump</div><div id="hint" hidden></div>
++<div id="stick" aria-label="Move"><i></i></div><button id="roll" type="button">Перекат</button><button id="attack" type="button">Удар</button>
++<div id="keys">WASD / стрелки · Пробел — перекат · ЛКМ / J — удар</div><div id="hint" hidden></div>
+ <!-- GODOT_ENGINE --><script type="module" src="./gateway.js"></script></body></html>
+--- a/viewer/game.css
++++ b/viewer/game.css
+@@ -9,12 +9,13 @@
+ #keys { position:fixed;bottom:12px;left:12px;pointer-events:none }
+ #status,#hint { position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);max-width:min(90vw,44ch);text-align:center }
+ #hint { top:24% }
+-#stick,#jump { display:none;user-select:none;-webkit-user-select:none }
++#stick,#roll,#attack { display:none;user-select:none;-webkit-user-select:none }
+ @media (any-pointer:coarse) {
+   #keys {display:none}
+-  #stick,#jump { display:grid;place-items:center;position:fixed;bottom:max(18px,env(safe-area-inset-bottom));border:2px solid #ffffff9c;border-radius:50%;background:#1420278c;touch-action:none;-webkit-tap-highlight-color:transparent }
++  #stick,#roll,#attack { display:grid;place-items:center;position:fixed;bottom:max(18px,env(safe-area-inset-bottom));border:2px solid #ffffff9c;border-radius:50%;background:#1420278c;touch-action:none;-webkit-tap-highlight-color:transparent }
+   #stick { width:116px;height:116px;left:max(18px,env(safe-area-inset-left)) }
+   #stick i {width:46px;height:46px;border-radius:50%;background:#ffffffad;pointer-events:none}
+-  #jump {width:83px;height:83px;right:max(18px,env(safe-area-inset-right));font-weight:650}
+-  #jump.pressed {background:#eee;color:#172126}
++  #roll,#attack {width:75px;height:75px;right:max(18px,env(safe-area-inset-right));font-weight:650}
++  #roll {right:max(100px,calc(env(safe-area-inset-right) + 82px))}
++  #roll:active,#attack:active {background:#eee;color:#172126}
+ }
+--- a/viewer/viewer.js
++++ b/viewer/viewer.js
+@@ -2,15 +2,47 @@
+ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+ import {createPoseDecoder} from './poses.js';
+ import {createPlayerMotion} from './motion.js';
++
++function bladeSweep(root) {
++  let keys;
++  root.traverse(node => { if(node.userData.bladeSweep) keys=node.userData.bladeSweep; });
++  if(!keys) return null;
++  const offset={value:-3};
++  root.traverse(node => {
++    if(!node.isMesh) return;
++    node.castShadow=node.receiveShadow=false;
++    node.material.depthWrite=false;
++    node.material.side=T.DoubleSide;
++    node.material.onBeforeCompile=shader=>{
++      shader.uniforms.bladeOffset=offset;
++      shader.fragmentShader='uniform float bladeOffset;\n'+shader.fragmentShader.replace(
++        '#include <map_fragment>',
++        '#include <map_fragment>\nif ((1.0-vMapUv.x-bladeOffset)*(1.0-diffuseColor.a)>0.86) discard;\ndiffuseColor.a=1.0;'
++      );
++    };
++  });
++  let firstTick=null;
++  return (visible,tick,hz)=>{
++    if(!visible){firstTick=null;return;}
++    firstTick??=tick;
++    const time=(tick-firstTick+1)/hz;
++    const i=keys.findIndex(key=>key[0]>time);
++    if(i<1){offset.value=keys.at(-1)[1];return;}
++    const [a,x]=keys[i-1], [b,y]=keys[i];
++    offset.value=T.MathUtils.lerp(x,y,(time-a)/(b-a));
++  };
++}
+ 
+ export async function prepareView(manifest) {
+   const renderer = new T.WebGLRenderer({canvas:document.querySelector('#webgl'), antialias:false});
+   renderer.shadowMap.enabled = true;
+   renderer.shadowMap.type = T.PCFShadowMap;
+-  const scene = new T.Scene(), camera = new T.PerspectiveCamera(), ambient = new T.AmbientLight();
++  const scene = new T.Scene(), ambient = new T.AmbientLight();
++  const perspective = new T.PerspectiveCamera(), orthographic = new T.OrthographicCamera();
++  let camera = perspective;
+   scene.background = new T.Color();
+   scene.add(ambient);
+-  camera.matrixAutoUpdate = false;
++  perspective.matrixAutoUpdate = orthographic.matrixAutoUpdate = false;
+   const loader = new GLTFLoader();
+   const actors = await Promise.all(manifest.models.map(async model => {
+     const {scene:root} = await loader.loadAsync(model.url);
+@@ -30,7 +62,7 @@
+     });
+     root.matrixAutoUpdate = false;
+     scene.add(root);
+-    return {root,bones};
++    return {root,bones,sweep:bladeSweep(root)};
+   }));
+   const meshes = manifest.stream.meshes.map(kind => {
+     const geometry = kind==='box' ? new T.BoxGeometry() : new T.PlaneGeometry().rotateX(-Math.PI/2);
+@@ -56,9 +88,22 @@
+   });
+   const decode = createPoseDecoder(manifest), clock = manifest.stream.motion;
+-  const motion = clock && createPlayerMotion(actors[manifest.models.findIndex(a=>a.name===clock.actor)],camera,clock.hz);
++  const player=clock && actors[manifest.models.findIndex(a=>a.name===clock.actor)];
++  let motion = player && createPlayerMotion(player,camera,clock.hz);
++  const weapons=[];
++  for(const side of ['Right','Left']){
++    const index=manifest.models.findIndex(a=>a.name.startsWith(clock?.actor+'/') && a.name.endsWith('/'+side+'Grip/'+side+'Sword'));
++    const hand=player?.bones.find(b=>b.obj.name===side+'Hand');
++    if(index>=0 && hand) weapons.push({root:actors[index].root,hand:hand.obj,grip:new T.Matrix4()});
++  }
+   const delta = new T.Matrix4(), scale = new T.Matrix4(), direction = new T.Vector3();
+   const color = (out, rgb) => out.setRGB(...rgb,T.SRGBColorSpace);
+   function apply(pose,size) {
+     if (renderer.domElement.width!==size.width || renderer.domElement.height!==size.height)
+       renderer.setSize(size.width,size.height,false);
++    // Orthographic clip-space w is constant. Godot streams both lens types as matrices.
++    const nextCamera = pose.projection[15] === 1 ? orthographic : perspective;
++    if (camera !== nextCamera) {
++      camera = nextCamera;
++      motion = player && createPlayerMotion(player,camera,clock.hz);
++    }
+     camera.matrix.fromArray(pose.camera);
+@@ -91,8 +136,9 @@
+       lamp.intensity=p.energy*Math.PI; lamp.distance=p.range;
+     });
+     pose.models.forEach((p,i)=>{
+-      const {root,bones}=actors[i];
++      const {root,bones,sweep}=actors[i];
+       root.visible=p.visible; root.matrix.fromArray(p.matrix); root.matrixWorldNeedsUpdate=true;
++      sweep?.(p.visible,pose.pose,clock?.hz ?? 60);
+       const a=p.affineBones;
+       bones.forEach(({obj,bind},j)=>{
+         const k=12*j;
+@@ -107,9 +153,14 @@
+       if(packet) {
+         const pose=decode(packet);
+         apply(pose,size);
++        for(const w of weapons) w.grip.copy(w.hand.matrixWorld).invert().multiply(w.root.matrix);
+         motion?.push(pose.pose,now);
+       }
+       motion?.present(now);
++      for(const w of weapons) {
++        w.root.matrix.multiplyMatrices(w.hand.matrixWorld,w.grip);
++        w.root.matrixWorldNeedsUpdate=true;
++      }
+       renderer.render(scene,camera);
+     },
+     reset(){motion?.clear();},

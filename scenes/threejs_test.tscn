@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://addons/three_gateway/demo.tscn" id="1_demo"]
+
+[node name="ThreeJsTest" instance=ExtResource("1_demo")]

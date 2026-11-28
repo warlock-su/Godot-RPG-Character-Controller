@@ -1,0 +1,21 @@
+{
+  "files": {
+    "bridge.gdextension": "b89a0f83964612d63dc0f076a6c2acc7d52ea8a224b5306acc7633c0e5bbcd69",
+    "demo.gd": "5c164300b7948bd61c188d1283f7f6a3c9500eace431e96674123915b84ee04c",
+    "demo.tscn": "b6d38fca30a4bdf7db3469b4f71f92707222430c3a147aea6af41cf2e964b3d5",
+    "LICENSE.txt": "59df52f64ca2e43a08cf8891c4d6d61ba4e7913147bef09f1db2105736db031f",
+    "listener.gd": "f879c2d75094d33e886cb061fec8ee3aa8fa0e5cefd5f03baa5572d2bfd59fa9",
+    "runner.gd": "f522cc4742a6a060f97ac43b035ea0e093655016c2a8c5754ac85dd46d0741cf",
+    "runner.tscn": "3aa9cf79a0732a4cdf5af49e7164cb7d92c173ae62c7cb3fc6c45ef524b87eb6",
+    "locks/.gdignore": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "locks/editor.json": "d13d5b2a46237a1ac504c7e3f92cce3468e0c85454b55aa136bfd70c9e2132d3",
+    "locks/native.lock": "6dd8718588454987ae7cfcd86e6ba78a0eb586e68d554916471ee645b8e18870",
+    "locks/package-lock.json": "5dc1184ba2b739e9bdb26b694751e2bc3795238f8918770a1d7399070e29e55f",
+    "view/.gdignore": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "view/game.css": "aee184fc8a886f0569d48610179b57d487dc57979ab51725f79ef87fe1effb88",
+    "view/gateway.js": "8ba237e840f1e98b65896dc01c1542e351680ff334f2b2a1d662da781eb9d5af",
+    "view/index.html": "b9de24c625a45672e01acf6e164eb516244d2cd226a3941643e299b64bc74326",
+    "view/THREE-LICENSE.txt": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+    "bin/windows-x86_64/godot_three_gateway.dll": "66b9a9c7ae2dff800cfa05e6242cbebd5058fcd356abdf5bc9a2d8c9be0ebfa7"
+  }
+}

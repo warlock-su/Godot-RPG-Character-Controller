@@ -1,0 +1,132 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://materials/floor_material.tres" id="1_floor"]
+[ext_resource type="Material" path="res://materials/wall_material.tres" id="2_wall"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/player/camera_rig.tscn" id="4_camera_rig"]
+[ext_resource type="Script" path="res://scripts/world/auto_hider.gd" id="5_hider"]
+[ext_resource type="PackedScene" path="res://scenes/training_target.tscn" id="6_target"]
+[ext_resource type="Texture2D" path="res://assets/textures/Green/texture_05.png" id="7_ramp_tiles"]
+
+[sub_resource type="StandardMaterial3D" id="Ramp_tiles"]
+albedo_texture = ExtResource("7_ramp_tiles")
+uv1_triplanar = true
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_room"]
+
+[sub_resource type="Sky" id="Sky_room"]
+sky_material = SubResource("ProceduralSkyMaterial_room")
+
+[sub_resource type="Environment" id="Environment_room"]
+background_mode = 2
+background_color = Color(0.55, 0.65, 0.75, 1)
+sky = SubResource("Sky_room")
+ambient_light_source = 2
+ambient_light_color = Color(0.82, 0.87, 0.93, 1)
+ambient_light_sky_contribution = 0.0
+ambient_light_energy = 0.65
+reflected_light_source = 2
+
+[node name="world" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_room")
+
+[node name="map" type="Node3D" parent="."]
+
+[node name="floor" type="CSGBox3D" parent="map"]
+use_collision = true
+size = Vector3(32, 1, 28)
+material = ExtResource("1_floor")
+
+[node name="wall" type="CSGBox3D" parent="map"]
+layers = 2
+position = Vector3(15.75, 1, 0)
+use_collision = true
+size = Vector3(0.5, 1, 28)
+material = ExtResource("2_wall")
+
+[node name="wall5" type="CSGBox3D" parent="map"]
+layers = 2
+position = Vector3(1, 2, -2)
+use_collision = true
+size = Vector3(1, 3, 4)
+material = ExtResource("2_wall")
+script = ExtResource("5_hider")
+
+[node name="wall2" type="CSGBox3D" parent="map"]
+position = Vector3(-15.75, 1, 0)
+use_collision = true
+size = Vector3(0.5, 1, 28)
+material = ExtResource("2_wall")
+
+[node name="wall3" type="CSGBox3D" parent="map"]
+position = Vector3(0, 1, -13.75)
+rotation = Vector3(0, 1.5707963, 0)
+use_collision = true
+size = Vector3(0.5, 1, 31)
+material = ExtResource("2_wall")
+
+[node name="wall4" type="CSGBox3D" parent="map"]
+layers = 2
+position = Vector3(0, 1, 13.75)
+rotation = Vector3(0, 1.5707963, 0)
+use_collision = true
+size = Vector3(0.5, 1, 31)
+material = ExtResource("2_wall")
+
+[node name="LowRamp" type="CSGBox3D" parent="map"]
+position = Vector3(-6.5, 1.10955, 1.94733)
+rotation = Vector3(0.3587707, 0, 0)
+use_collision = true
+size = Vector3(3.6, 0.3, 4.272)
+material = SubResource("Ramp_tiles")
+
+[node name="LowDeck" type="CSGBox3D" parent="map"]
+position = Vector3(-6.5, 1.25, -1.5)
+use_collision = true
+size = Vector3(4.8, 1.5, 3)
+material = ExtResource("2_wall")
+
+[node name="HighRamp" type="CSGBox3D" parent="map"]
+position = Vector3(-6.5, 2.86584, -5.06708)
+rotation = Vector3(0.4636476, 0, 0)
+use_collision = true
+size = Vector3(3.6, 0.3, 4.47214)
+material = SubResource("Ramp_tiles")
+
+[node name="HighDeck" type="CSGBox3D" parent="map"]
+position = Vector3(-6.5, 2.25, -8.75)
+use_collision = true
+size = Vector3(5.4, 3.5, 3.5)
+material = ExtResource("2_wall")
+
+[node name="NearTarget" parent="map" instance=ExtResource("6_target")]
+position = Vector3(-1.8, 0.5, -0.55)
+rotation = Vector3(0, 0.7853982, 0)
+
+[node name="FarTarget" parent="map" instance=ExtResource("6_target")]
+position = Vector3(5.5, 0.5, 0)
+
+[node name="DeckTarget" parent="map" instance=ExtResource("6_target")]
+position = Vector3(-7.6, 4, -9.4)
+
+[node name="Sun" type="DirectionalLight3D" parent="map"]
+rotation = Vector3(-1.0, -0.65, 0)
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 0.85
+light_cull_mask = 3
+shadow_enabled = true
+
+[node name="OmniLight3D" type="OmniLight3D" parent="map"]
+layers = 3
+position = Vector3(0, 5, 0)
+light_energy = 2.5
+light_cull_mask = 3
+omni_range = 14.0
+
+[node name="player" parent="." instance=ExtResource("3_player")]
+position = Vector3(0, 0.55, 1.25)
+rotation = Vector3(0, 0.7853982, 0)
+
+[node name="camera_rig" parent="." instance=ExtResource("4_camera_rig")]

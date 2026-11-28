@@ -1,0 +1,21 @@
+[gd_resource type="AnimationLibrary" format=3]
+
+[ext_resource type="Animation" path="res://assets/animations/armed_idle.res" id="1_idle"]
+[ext_resource type="Animation" path="res://assets/animations/armed_move.res" id="2_move"]
+[ext_resource type="Animation" path="res://assets/animations/fall.res" id="3_fall"]
+[ext_resource type="Animation" path="res://assets/animations/roll.res" id="4_roll"]
+[ext_resource type="Animation" path="res://assets/animations/slash_1.res" id="5_first"]
+[ext_resource type="Animation" path="res://assets/animations/slash_2.res" id="6_second"]
+[ext_resource type="Animation" path="res://assets/animations/slash_3.res" id="7_third"]
+
+[resource]
+resource_name = "Player Combat"
+_data = {
+&"armed_idle": ExtResource("1_idle"),
+&"armed_move": ExtResource("2_move"),
+&"fall": ExtResource("3_fall"),
+&"roll": ExtResource("4_roll"),
+&"slash_1": ExtResource("5_first"),
+&"slash_2": ExtResource("6_second"),
+&"slash_3": ExtResource("7_third")
+}
