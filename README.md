@@ -1,5 +1,7 @@
 # Godot RPG Character Controller
 
+[![The character runs across the arena, rolls toward a training dummy and lands a three-hit sword combo.](docs/media/gameplay.gif)](https://godot.su/games/rpg-controller/)
+
 [Play in the browser](https://godot.su/games/rpg-controller/) · [Русская версия](README_RUS.md)
 
 An isometric character controller for RPGs and other 3D games. Move through a training arena, climb two ramps, drop from the upper deck and try a three-hit sword combo on the practice targets. The orthographic camera follows the player and walls fade when they obscure the character.
