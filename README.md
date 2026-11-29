@@ -1,6 +1,6 @@
 # Godot RPG Character Controller
 
-[![The character runs across the arena, rolls toward a training dummy and lands a three-hit sword combo.](docs/media/gameplay.gif)](https://godot.su/games/rpg-controller/)
+[![Using the on-screen stick and buttons, the character runs, rolls toward a training dummy, lands a three-hit sword combo, then aims a skill and places a cube.](docs/media/gameplay.gif)](https://godot.su/games/rpg-controller/)
 
 [Play in the browser](https://godot.su/games/rpg-controller/) · [Русская версия](README_RUS.md)
 

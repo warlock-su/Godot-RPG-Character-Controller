@@ -1,6 +1,6 @@
 # Godot RPG Character Controller
 
-[![Персонаж бежит по площадке, перекатывается к манекену и наносит три удара мечами подряд.](docs/media/gameplay.gif)](https://godot.su/games/rpg-controller/)
+[![Персонажем управляют экранным стиком и кнопками. Он бежит, перекатывается к манекену, наносит три удара мечами, затем прицеливается и ставит куб.](docs/media/gameplay.gif)](https://godot.su/games/rpg-controller/)
 
 [Играть в браузере](https://godot.su/games/rpg-controller/) · [English version](README.md)
 
