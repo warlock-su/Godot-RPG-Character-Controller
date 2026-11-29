@@ -1,6 +1,35 @@
+--- a/bridge/src/browser.rs
++++ b/bridge/src/browser.rs
+@@ -18,6 +18,15 @@ impl Server {
+         Ok(Self(RefCell::new(host)))
+     }
+     pub fn subscribed(&self) -> bool { true }
++    pub fn pointers(&self) -> Vec<(i64, [i32; 7])> {
++        let batch = self.0.borrow_mut().call("takePointers", &[]).to::<GString>();
++        if batch.is_empty() { return vec![]; }
++        serde_json::from_str::<Vec<[i32; 7]>>(&batch.to_string()).unwrap_or_default()
++            .into_iter().map(|event| (0, event)).collect()
++    }
++    pub fn set_hud(&self, frame: String) {
++        self.0.borrow_mut().call("setHud", &[frame.to_variant()]);
++    }
+     pub fn keys(&self) -> u8 { self.0.borrow_mut().call("takeKeys", &[]).to::<i64>() as u8 }
+     pub fn publish(&self, bytes: Vec<u8>) {
+         self.0.borrow_mut().call("publish", &[(bytes.as_ptr() as i64).to_variant(), (bytes.len() as i64).to_variant()]);
 --- a/bridge/src/lib.rs
 +++ b/bridge/src/lib.rs
-@@ -33,7 +33,7 @@
+@@ -24,16 +24,18 @@ struct ThreeGatewayBridge {
+     last_tick: Option<u64>,
+     applied: u8,
+     actions: Vec<StringName>,
++    hud: Option<Gd<Node>>,
+ }
+
+ #[godot_api]
+ impl INode for ThreeGatewayBridge {
+     fn ready(&mut self) {
++        self.hud = self.base().get_parent().and_then(|node| node.get_node_or_null("HUD/Controls"));
+         self.base_mut().set_process_priority(i32::MAX);
          self.base_mut().set_physics_process_priority(-100);
          let port = std::env::var("GODOT_GATEWAY_PORT").ok()
              .and_then(|s| s.parse::<u16>().ok()).unwrap_or(8767);
@@ -9,18 +38,76 @@
              let default_name = format!("gateway_{action}");
              let setting = format!("three_gateway/actions/{action}");
              let name = ProjectSettings::singleton().get_setting_ex(&setting)
+@@ -54,6 +56,9 @@ impl INode for ThreeGatewayBridge {
+         );
+         match result {
+             Ok((scene, server)) => {
++                if let Some(hud) = &mut self.hud {
++                    server.set_hud(hud.call("take_hud_frame", &[true.to_variant()]).to::<GString>().to_string());
++                }
+                 self.scene = Some(scene);
+                 self.server = Some(server);
+                 #[cfg(not(target_os = "emscripten"))]
+@@ -68,6 +73,17 @@ impl INode for ThreeGatewayBridge {
+
+     fn physics_process(&mut self, _: f64) {
+         if let Some(server) = &self.server {
++            if let Some(hud) = &mut self.hud {
++                for (client, event) in server.pointers() {
++                    let mut args = vec![client.to_variant()];
++                    args.extend(event.iter().map(|n| n.to_variant()));
++                    hud.call("remote_pointer", &args);
++                }
++                let frame = hud.call("take_hud_frame", &[]).to::<GString>();
++                if !frame.is_empty() {
++                    server.set_hud(frame.to_string());
++                }
++            }
+             self.apply_keys(server.keys());
+         }
+     }
 --- a/bridge/src/server.rs
 +++ b/bridge/src/server.rs
-@@ -21,7 +21,7 @@
+@@ -21,7 +21,7 @@ pub type Assets = HashMap<String, (PathBuf, &'static str)>;
  #[derive(Default)]
  struct Keys {
      held: u8,
 -    jump_edge: u8,
 +    action_edges: u8,
  }
- 
+
  #[derive(Clone)]
-@@ -98,7 +98,7 @@
+@@ -32,6 +32,8 @@ struct Shared {
+     session: String,
+     poses: watch::Sender<Bytes>,
+     keys: Mutex<BTreeMap<u64, Keys>>,
++    pointers: Mutex<Vec<(i64, [i32; 7])>>,
++    hud: watch::Sender<String>,
+     next_client: AtomicU64,
+ }
+
+@@ -60,6 +62,8 @@ impl Server {
+             session,
+             poses: watch::channel(Bytes::new()).0,
+             keys: Mutex::default(),
++            pointers: Mutex::default(),
++            hud: watch::channel(String::new()).0,
+             next_client: AtomicU64::new(0),
+         }));
+         let routes = Router::new()
+@@ -92,13 +96,19 @@ impl Server {
+     pub fn subscribed(&self) -> bool {
+         self.app.0.poses.receiver_count() != 0
+     }
++    pub fn pointers(&self) -> Vec<(i64, [i32; 7])> {
++        std::mem::take(&mut *self.app.0.pointers.lock().unwrap())
++    }
++    pub fn set_hud(&self, frame: String) {
++        self.app.0.hud.send_replace(frame);
++    }
+     pub fn publish(&self, bytes: Vec<u8>) {
+         let _ = self.app.0.poses.send(bytes.into());
+     }
      pub fn keys(&self) -> u8 {
          let mut keys = self.app.0.keys.lock().unwrap();
          keys.values_mut().fold(0, |mask, client| {
@@ -29,11 +116,30 @@
          })
      }
  }
-@@ -182,11 +182,11 @@
+@@ -180,13 +190,29 @@ async fn upgrade(
+
+ async fn receive_keys(mut socket: WebSocket, app: App) {
      let id = app.0.next_client.fetch_add(1, Ordering::Relaxed);
-     while let Some(Ok(message)) = socket.recv().await {
+-    while let Some(Ok(message)) = socket.recv().await {
++    let mut hud = app.0.hud.subscribe();
++    hud.mark_changed();
++    loop {
++        let message = tokio::select! {
++            _ = hud.changed() => {
++                let frame = hud.borrow_and_update().clone();
++                if !frame.is_empty() && socket.send(Message::Text(frame.into())).await.is_err() { break; }
++                continue;
++            }
++            message = socket.recv() => match message { Some(Ok(m)) => m, _ => break },
++        };
          match message {
 -            Message::Binary(data) if data.len() == 1 && data[0] < 32 => {
++            Message::Binary(data) if data.len() == 28 => {
++                let event = std::array::from_fn(|i| i32::from_le_bytes(data[4*i..4*i+4].try_into().unwrap()));
++                let mut queue = app.0.pointers.lock().unwrap();
++                if queue.len() >= 4096 { break; }
++                queue.push((id as i64, event));
++            }
 +            Message::Binary(data) if data.len() == 1 && data[0] < 64 => {
                  let mask = data[0];
                  let mut keys = app.0.keys.lock().unwrap();
@@ -43,18 +149,57 @@
                  client.held = mask;
              }
              Message::Ping(_) | Message::Pong(_) => continue,
+@@ -194,6 +220,7 @@ async fn receive_keys(mut socket: WebSocket, app: App) {
+         }
+     }
+     app.0.keys.lock().unwrap().remove(&id);
++    app.0.pointers.lock().unwrap().push((id as i64, [0, -1, 0, 0, 0, 0, 0]));
+ }
+
+ async fn send_poses(mut socket: WebSocket, mut poses: watch::Receiver<Bytes>) {
 --- a/viewer/client.js
 +++ b/viewer/client.js
-@@ -6,7 +6,7 @@
+@@ -1,13 +1,14 @@
+ import {prepareView} from './viewer.js';
+ import {openPoseStream} from './poses.js';
++import {createHud} from './web_hud.js';
+
+ const get = id => document.getElementById(id);
+ const status = get('status');
  const mobile = matchMedia('(any-pointer:coarse)').matches;
  const wasm = document.documentElement.dataset.backend==='wasm';
  let engine, inputSocket, poseSocket, generation=0;
 -let packet, fresh=false, view, mask=0, jumpEdge=0;
+-let startTime=0, frames=0, gameReady=false, transformOffset=null;
 +let packet, fresh=false, view, mask=0, actionEdges=0;
- let startTime=0, frames=0, gameReady=false, transformOffset=null;
++let gameReady=false, transformOffset=null;
  const size={width:1,height:1};
  function resize() {
-@@ -47,7 +47,7 @@
+   const ratio=Math.min(devicePixelRatio,mobile?1.5:1);
+@@ -24,7 +25,7 @@ function fail(error) {
+ async function configure(scene) {
+     const requested=++generation;
+     view?.dispose();
+-    view=null;packet=null;fresh=false;gameReady=false;frames=0;status.hidden=false;
++    view=null;packet=null;fresh=false;gameReady=false;status.hidden=false;
+     const stream=scene.stream;
+     let offset=39+26*stream.meshes.length+9*stream.lights+8*stream.lamps;
+     transformOffset=stream.meshes.length ? 39+3 : null;
+@@ -40,14 +41,21 @@ async function configure(scene) {
+     if(requested===generation) view=next;
+     else next.dispose();
+ }
++const pendingPointers=[];
++const hud=createHud(get('hud'), get('webgl'), event => {
++  if(wasm) pendingPointers.push(event);
++  else if(inputSocket?.readyState===WebSocket.OPEN) inputSocket.send(Int32Array.from(event));
++});
+ window.threeGame={
++  setHud: hud.setFrame, controlBounds: hud.controlBounds,
++  takePointers() { return pendingPointers.length ? JSON.stringify(pendingPointers.splice(0)) : ''; },
+   configure(text) {configure(JSON.parse(text)).catch(fail);},
+   publish(pointer,length) {
+     if(!packet || packet.length!==length) packet=new Uint8Array(length);
      packet.set(engine.rtenv.HEAPU8.subarray(Number(pointer),Number(pointer)+Number(length)));
      fresh=true;
    },
@@ -63,99 +208,155 @@
    snapshot() {
      if(!packet || !gameReady) return null;
      return {tick:new DataView(packet.buffer).getUint32(8,true),
-@@ -71,14 +71,16 @@
+@@ -55,30 +63,21 @@ window.threeGame={
+       backend:wasm?'wasm':'native',size:[size.width,size.height]};
+   }
+ };
+-function render(now) {
++function render() {
+   if(view && packet && !document.hidden) {
+     view.draw(fresh?packet.buffer:null,performance.now(),size);
+     fresh=false;
+-    if(!gameReady) {gameReady=true;status.hidden=true;startTime=performance.now();}
+-    else {
+-      frames++;
+-      if(now-startTime>=500) {
+-        get('fps').textContent=Math.round(frames*1000/(now-startTime))+' FPS';
+-        frames=0;startTime=now;
+-      }
+-    }
++    if(!gameReady) {gameReady=true;status.hidden=true;}
+   }
    requestAnimationFrame(render);
  }
- 
+
 -const keyBits={KeyA:1,ArrowLeft:1,KeyD:2,ArrowRight:2,KeyW:4,ArrowUp:4,KeyS:8,ArrowDown:8,Space:16};
 +const keyBits={KeyA:1,ArrowLeft:1,KeyD:2,ArrowRight:2,KeyW:4,ArrowUp:4,KeyS:8,ArrowDown:8,Space:16,KeyJ:32};
  const held=new Set();
 -const stick=get('stick'), knob=stick.firstElementChild, jump=get('jump');
 -let stickId=null, jumpId=null, direction=0;
-+const stick=get('stick'), knob=stick.firstElementChild;
-+let stickId=null, direction=0;
-+const actionPointers=new Map();
  function update() {
 -  let next=direction | (jumpId===null?0:16);
-+  let next=direction;
-+  for(const bit of actionPointers.values())next|=bit;
++  let next=0;
    for(const key of held)next|=keyBits[key];
 -  jumpEdge|=next & ~mask & 16;
 +  actionEdges|=next & ~mask & (16|32);
    if(next!==mask && inputSocket?.readyState===WebSocket.OPEN) inputSocket.send(Uint8Array.of(next));
    mask=next;
  }
-@@ -106,11 +108,22 @@
- stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
-   if(e.pointerId===stickId){stickId=null;direction=0;knob.style.transform='';update();}
- };
+@@ -89,45 +88,9 @@ function key(event) {
+   update();
+ }
+ addEventListener('keydown',key);addEventListener('keyup',key);
+-function move(event) {
+-  if(event.pointerId!==stickId)return;
+-  const r=stick.getBoundingClientRect(),x=event.clientX-r.left-r.width/2,y=event.clientY-r.top-r.height/2;
+-  const dist=Math.hypot(x,y),limit=r.width*.3,scale=Math.min(1,limit/(dist||1));
+-  knob.style.transform='translate('+x*scale+'px,'+y*scale+'px)';
+-  direction=0;
+-  if(dist>r.width*.12){
+-    if(Math.abs(x)>dist*.38)direction|=x<0?1:2;
+-    if(Math.abs(y)>dist*.38)direction|=y<0?4:8;
+-  }
+-  update();
+-}
+-stick.onpointerdown=e=>{if(stickId===null){stickId=e.pointerId;stick.setPointerCapture(stickId);move(e);}};
+-stick.onpointermove=move;
+-stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
+-  if(e.pointerId===stickId){stickId=null;direction=0;knob.style.transform='';update();}
+-};
 -jump.onpointerdown=e=>{if(jumpId===null){jumpId=e.pointerId;jump.setPointerCapture(jumpId);jump.classList.add('pressed');update();}};
 -jump.onpointerup=jump.onpointercancel=jump.onlostpointercapture=e=>{
 -  if(e.pointerId===jumpId){jumpId=null;jump.classList.remove('pressed');update();}
 -};
 -function reset() {held.clear();direction=0;stickId=jumpId=null;update();jumpEdge=0;knob.style.transform='';jump.classList.remove('pressed');}
-+function bindAction(element, bit, canvas=false) {
-+  element.onpointerdown=e=>{
-+    if(e.button!==0 || (canvas && e.pointerType==='touch'))return;
-+    element.setPointerCapture(e.pointerId);
-+    actionPointers.set(e.pointerId,bit);
-+    update();
-+  };
-+  element.onpointerup=element.onpointercancel=element.onlostpointercapture=e=>{
-+    actionPointers.delete(e.pointerId);
-+    update();
-+  };
-+}
-+bindAction(get('roll'),16);
-+bindAction(get('attack'),32);
-+bindAction(get('webgl'),32,true);
-+function reset() {held.clear();direction=0;stickId=null;actionPointers.clear();update();actionEdges=0;knob.style.transform='';}
++function reset() {held.clear();update();actionEdges=0;hud.reset();}
  addEventListener('blur',reset);
- document.addEventListener('visibilitychange',()=>{reset();view?.reset();startTime=performance.now();frames=0;});
- const full=get('fullscreen'),root=document.documentElement;
+-document.addEventListener('visibilitychange',()=>{reset();view?.reset();startTime=performance.now();frames=0;});
+-const full=get('fullscreen'),root=document.documentElement;
+-const fullscreen=()=>document.fullscreenElement||document.webkitFullscreenElement;
+-full.onclick=async()=>{
+-  try {
+-    if(fullscreen()) await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+-    else if(root.requestFullscreen||root.webkitRequestFullscreen) await (root.requestFullscreen||root.webkitRequestFullscreen).call(root);
+-    else throw new Error();
+-  } catch {
+-    const hint=get('hint');hint.hidden=false;hint.textContent='Fullscreen is unavailable in this browser.';
+-    setTimeout(()=>{hint.hidden=true;},7000);
+-  }
+-};
+-function fullLabel(){ full.textContent=fullscreen()?'Exit fullscreen':'Fullscreen';resize();}
+-document.addEventListener('fullscreenchange',fullLabel);document.addEventListener('webkitfullscreenchange',fullLabel);
+-if(matchMedia('(display-mode:standalone)').matches || navigator.standalone)full.hidden=true;
++document.addEventListener('visibilitychange',()=>{if(document.hidden) reset();view?.reset();});
+ requestAnimationFrame(render);
+ async function startNative(){
+   const response=await fetch('/scene',{cache:'no-store'});
+@@ -138,6 +101,7 @@ async function startNative(){
+   url.protocol='ws:'; url.searchParams.set('session',manifest.session);
+   inputSocket=new WebSocket(url);
+   inputSocket.onopen=()=>inputSocket.send(Uint8Array.of(mask));
++  inputSocket.onmessage=event=>hud.setFrame(event.data);
+   inputSocket.onclose=()=>{if(poseSocket) poseSocket.close();};
+   poseSocket=openPoseStream(manifest,buffer=>{packet=new Uint8Array(buffer);fresh=true;},()=>{
+     status.hidden=false;status.textContent='Reconnecting…';
+--- a/viewer/game.css
++++ b/viewer/game.css
+@@ -1,20 +1,6 @@
+ * { box-sizing:border-box }
+ html,body { width:100%;height:100%;margin:0;overflow:hidden;background:#172126;color:#fff;font:15px system-ui,sans-serif;overscroll-behavior:none }
+-#webgl { width:100%;height:100%;display:block;touch-action:none }
++#webgl { width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none }
+ #simulation { position:absolute;width:1px;height:1px;pointer-events:none;opacity:0 }
+-#top { position:fixed;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px }
+-button,#fps,#keys,#hint,#status { color:white;background:#172126db;border:1px solid #ffffff50;border-radius:8px;padding:8px 12px }
+-button { font:inherit;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer }
+-#fps { font:600 15px ui-monospace,monospace;font-variant-numeric:tabular-nums }
+-#keys { position:fixed;bottom:12px;left:12px;pointer-events:none }
+-#status,#hint { position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);max-width:min(90vw,44ch);text-align:center }
+-#hint { top:24% }
+-#stick,#jump { display:none;user-select:none;-webkit-user-select:none }
+-@media (any-pointer:coarse) {
+-  #keys {display:none}
+-  #stick,#jump { display:grid;place-items:center;position:fixed;bottom:max(18px,env(safe-area-inset-bottom));border:2px solid #ffffff9c;border-radius:50%;background:#1420278c;touch-action:none;-webkit-tap-highlight-color:transparent }
+-  #stick { width:116px;height:116px;left:max(18px,env(safe-area-inset-left)) }
+-  #stick i {width:46px;height:46px;border-radius:50%;background:#ffffffad;pointer-events:none}
+-  #jump {width:83px;height:83px;right:max(18px,env(safe-area-inset-right));font-weight:650}
+-  #jump.pressed {background:#eee;color:#172126}
+-}
++#hud { position:fixed;left:env(safe-area-inset-left,0px);top:env(safe-area-inset-top,0px);width:calc(100% - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));height:calc(100% - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));pointer-events:none }
++#status { position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);max-width:min(90vw,44ch);padding:8px 12px;background:#172126db;border-radius:8px;text-align:center }
 --- a/viewer/index.html
 +++ b/viewer/index.html
-@@ -2,9 +2,9 @@
+@@ -1,10 +1,8 @@
+ <!doctype html>
  <html lang="en" data-backend="native">
  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 -<title>Godot · Three.js Gateway</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./game.css"></head>
-+<title>Godot RPG Character Controller</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./game.css"></head>
 -<body><canvas id="simulation" width="1" height="1" tabindex="-1" aria-hidden="true"></canvas>
++<title>Godot RPG Character Controller</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./game.css"></head>
 +<body><canvas id="simulation" width="0" height="0" tabindex="-1" aria-hidden="true"></canvas>
  <canvas id="webgl" aria-label="Game"></canvas><div id="status" role="status">Connecting…</div>
- <div id="top"><button id="fullscreen" type="button">Fullscreen</button><output id="fps">… FPS</output></div>
+-<div id="top"><button id="fullscreen" type="button">Fullscreen</button><output id="fps">… FPS</output></div>
 -<div id="stick" aria-label="Move"><i></i></div><button id="jump" type="button">Jump</button>
 -<div id="keys">WASD / arrows · Space to jump</div><div id="hint" hidden></div>
-+<div id="stick" aria-label="Move"><i></i></div><button id="roll" type="button">Перекат</button><button id="attack" type="button">Удар</button>
-+<div id="keys">WASD / стрелки · Пробел — перекат · ЛКМ / J — удар</div><div id="hint" hidden></div>
++<canvas id="hud" aria-label="Movement stick and action controls"></canvas>
  <!-- GODOT_ENGINE --><script type="module" src="./gateway.js"></script></body></html>
---- a/viewer/game.css
-+++ b/viewer/game.css
-@@ -9,12 +9,13 @@
- #keys { position:fixed;bottom:12px;left:12px;pointer-events:none }
- #status,#hint { position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);max-width:min(90vw,44ch);text-align:center }
- #hint { top:24% }
--#stick,#jump { display:none;user-select:none;-webkit-user-select:none }
-+#stick,#roll,#attack { display:none;user-select:none;-webkit-user-select:none }
- @media (any-pointer:coarse) {
-   #keys {display:none}
--  #stick,#jump { display:grid;place-items:center;position:fixed;bottom:max(18px,env(safe-area-inset-bottom));border:2px solid #ffffff9c;border-radius:50%;background:#1420278c;touch-action:none;-webkit-tap-highlight-color:transparent }
-+  #stick,#roll,#attack { display:grid;place-items:center;position:fixed;bottom:max(18px,env(safe-area-inset-bottom));border:2px solid #ffffff9c;border-radius:50%;background:#1420278c;touch-action:none;-webkit-tap-highlight-color:transparent }
-   #stick { width:116px;height:116px;left:max(18px,env(safe-area-inset-left)) }
-   #stick i {width:46px;height:46px;border-radius:50%;background:#ffffffad;pointer-events:none}
--  #jump {width:83px;height:83px;right:max(18px,env(safe-area-inset-right));font-weight:650}
--  #jump.pressed {background:#eee;color:#172126}
-+  #roll,#attack {width:75px;height:75px;right:max(18px,env(safe-area-inset-right));font-weight:650}
-+  #roll {right:max(100px,calc(env(safe-area-inset-right) + 82px))}
-+  #roll:active,#attack:active {background:#eee;color:#172126}
+--- a/viewer/package.json
++++ b/viewer/package.json
+@@ -4,5 +4,5 @@
+   "type": "module",
+   "dependencies": {"three": "latest"},
+   "devDependencies": {"esbuild": "latest"},
+-  "scripts": {"build": "esbuild client.js --bundle --minify --legal-comments=inline --format=esm --outfile=dist/gateway.js"}
++  "scripts": {"build": "esbuild client.js --bundle --minify --legal-comments=inline --format=esm --loader:.svg=dataurl --outfile=dist/gateway.js"}
  }
 --- a/viewer/viewer.js
 +++ b/viewer/viewer.js
-@@ -2,15 +2,47 @@
- import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+@@ -3,14 +3,46 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
  import {createPoseDecoder} from './poses.js';
  import {createPlayerMotion} from './motion.js';
-+
+
 +function bladeSweep(root) {
 +  let keys;
 +  root.traverse(node => { if(node.userData.bladeSweep) keys=node.userData.bladeSweep; });
@@ -185,7 +386,7 @@
 +    offset.value=T.MathUtils.lerp(x,y,(time-a)/(b-a));
 +  };
 +}
- 
++
  export async function prepareView(manifest) {
    const renderer = new T.WebGLRenderer({canvas:document.querySelector('#webgl'), antialias:false});
    renderer.shadowMap.enabled = true;
@@ -201,7 +402,7 @@
    const loader = new GLTFLoader();
    const actors = await Promise.all(manifest.models.map(async model => {
      const {scene:root} = await loader.loadAsync(model.url);
-@@ -30,7 +62,7 @@
+@@ -30,7 +62,7 @@ export async function prepareView(manifest) {
      });
      root.matrixAutoUpdate = false;
      scene.add(root);
@@ -210,7 +411,8 @@
    }));
    const meshes = manifest.stream.meshes.map(kind => {
      const geometry = kind==='box' ? new T.BoxGeometry() : new T.PlaneGeometry().rotateX(-Math.PI/2);
-@@ -56,9 +88,22 @@
+@@ -55,12 +87,25 @@ export async function prepareView(manifest) {
+     return light;
    });
    const decode = createPoseDecoder(manifest), clock = manifest.stream.motion;
 -  const motion = clock && createPlayerMotion(actors[manifest.models.findIndex(a=>a.name===clock.actor)],camera,clock.hz);
@@ -234,7 +436,9 @@
 +      motion = player && createPlayerMotion(player,camera,clock.hz);
 +    }
      camera.matrix.fromArray(pose.camera);
-@@ -91,8 +136,9 @@
+     camera.matrixWorldNeedsUpdate=true;
+     camera.updateMatrixWorld(true);
+@@ -91,8 +136,9 @@ export async function prepareView(manifest) {
        lamp.intensity=p.energy*Math.PI; lamp.distance=p.range;
      });
      pose.models.forEach((p,i)=>{
@@ -245,7 +449,7 @@
        const a=p.affineBones;
        bones.forEach(({obj,bind},j)=>{
          const k=12*j;
-@@ -107,9 +153,14 @@
+@@ -107,9 +153,14 @@ export async function prepareView(manifest) {
        if(packet) {
          const pose=decode(packet);
          apply(pose,size);

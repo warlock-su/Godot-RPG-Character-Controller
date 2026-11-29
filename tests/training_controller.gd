@@ -176,5 +176,162 @@ func run() -> void:
 	Input.action_release("right")
 	Input.action_release("backward")
 	check(player.position.x > 0.1 and player.position.x < 0.25, "wall blocks the player's collider")
+
+	# Leaving the ground interrupts a live strike before its normal recovery.
+	var facing: Vector3 = -player.visuals.global_basis.z.normalized()
+	player.position = target.position - facing * 0.78
+	player.velocity = Vector3.ZERO
+	await ticks(4)
+	await tap("attack")
+	check(await until("hit_window", true) and player.hit_targets.has(target.get_instance_id()), "strike connects before interruption")
+	player.position.y += 2.0
+	await ticks(1)
+	check(player.state == player.State.FALL and not player.hit_window and not player.combo_window
+		and player.effects.swing == null and player.hit_targets.is_empty(), "fall interrupts the strike and clears its effects and targets")
+	await mobile_controls()
 	print("RESULT ", Engine.physics_ticks_per_second, " Hz, ", errors, " failure(s)")
 	quit(1 if errors else 0)
+
+
+func touch(id: int, point: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = id
+	event.position = point
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
+func drag(id: int, point: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = id
+	event.position = point
+	root.push_input(event, true)
+
+
+func center_of(layout: Control, button: String) -> Vector2:
+	var control := layout.get_node(NodePath(button)) as Control
+	return control.get_global_rect().get_center()
+
+
+func mobile_controls() -> void:
+	var hud = world.get_node("HUD/Controls")
+	var landscape := hud.get_node("Landscape") as Control
+	var pushes: Array[int] = []
+	var skills: Array[int] = []
+	var aims: Array[Vector3] = []
+	player.utility_pressed.connect(func(slot: int): pushes.append(slot))
+	player.skill_requested.connect(func(slot: int, aim: Vector3):
+		skills.append(slot)
+		aims.append(aim))
+	var extent := Vector2(860, 480)
+	root.size = Vector2i(extent)
+	player.position = player.spawn_transform.origin
+	player.velocity = Vector3.ZERO
+	await ticks(10)
+	var stick := center_of(landscape, "Joystick")
+	var stick_radius: float = landscape.get_node("Joystick").get_global_rect().size.x * 0.5
+	var roll := center_of(landscape, "Roll")
+	var attack := center_of(landscape, "Attack")
+	touch(0, stick, true)
+	drag(0, stick + Vector2.RIGHT * stick_radius * 0.35)
+	await ticks(3)
+	check(player.state == player.State.WALK and is_equal_approx(player.velocity.length(), 3.0), "short stick deflection gives full walk speed")
+	drag(0, stick + Vector2(0.7, 0.42) * stick_radius)
+	await ticks(2)
+	check(player.stick_direction.is_equal_approx(Vector2.ONE.normalized()), "stick snaps to a diagonal")
+	touch(1, roll, true)
+	touch(1, roll, false)
+	await ticks(1)
+	check(player.state == player.State.ROLL and not player.stick_direction.is_zero_approx(), "second finger rolls while the stick stays held")
+	touch(0, stick, false)
+	await until("state", player.State.IDLE)
+	for stage in 3:
+		if stage:
+			check(await until("combo_window", true), "touch combo window opens")
+		touch(3, attack, true)
+		touch(3, attack, false)
+		await ticks(1)
+		check(player.state == player.State.ATTACK and player.attack_index == stage, "touch attack starts stage %d" % (stage + 1))
+	await until("state", player.State.IDLE)
+	var cancel := center_of(landscape, "Cancel")
+	for slot in 3:
+		var utility := center_of(landscape, "Utility%d" % (slot + 1))
+		touch(4, utility, true)
+		check(pushes.size() == slot + 1 and pushes.back() == slot + 1, "utility fires immediately")
+		drag(4, cancel)
+		touch(4, cancel, false)
+	check(pushes == [1, 2, 3], "dragging out does not repeat or cancel a utility")
+	player.position = Vector3(4, 0.51, 5.5)
+	await ticks(3)
+	var demo := world.get_node("SkillDemo")
+	var cubes := demo.get_node("Cubes")
+	for slot in 3:
+		var skill_name := "Skill%d" % (slot + 1)
+		var origin := center_of(landscape, skill_name)
+		var drop := origin + Vector2.RIGHT * (landscape.get_node(NodePath(skill_name)) as Control).get_global_rect().size.x
+		var marker := demo.get_node("Markers/Skill%d" % (slot + 1)) as Node3D
+		touch(1, origin, true)
+		drag(1, cancel)
+		await ticks(1)
+		check(marker.visible, "skill %d previews a target before release" % (slot + 1))
+		touch(1, cancel, false)
+		await ticks(1)
+		check(not marker.visible and skills.size() == slot and not cubes.get_child(slot).visible,
+			"dropping skill %d on cancel removes its marker and spawns nothing" % (slot + 1))
+		touch(1, origin, true)
+		drag(1, drop)
+		await ticks(2)
+		var destination := marker.global_position
+		var expected: Vector3 = player.global_position + player.global_basis.x * (3 + slot * 2)
+		check(Vector2(destination.x, destination.z).distance_to(Vector2(expected.x, expected.z)) < 0.02,
+			"skill %d reaches its own maximum range" % (slot + 1))
+		touch(1, drop, false)
+		await ticks(1)
+		var cube := cubes.get_child(slot) as MeshInstance3D
+		var edge := cube.scale.y
+		check(cube.visible and not marker.visible and absf(edge - (slot + 1)) < 0.03
+			and (cube.global_position - cube.global_basis.y * 0.5).distance_to(destination) < 0.02,
+			"skill %d places its cube on the marked surface" % (slot + 1))
+		var axes := cube.global_basis.orthonormalized()
+		await ticks(3)
+		check(cube.scale.y < edge and not axes.is_equal_approx(cube.global_basis.orthonormalized()),
+			"spawned cube rotates and shrinks")
+	check(skills == [1, 2, 3] and aims[0].normalized().dot(player.global_basis.x) > .999, "three skill slots deliver aimed releases in world space")
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.position = center_of(landscape, "Utility1")
+	mouse.pressed = true
+	root.push_input(mouse, true)
+	mouse.pressed = false
+	root.push_input(mouse, true)
+	await ticks(1)
+	check(pushes == [1, 2, 3, 1] and player.state == player.State.IDLE, "mouse on a utility never leaks into world attack")
+	mouse.position = extent / 2
+	mouse.pressed = true
+	root.push_input(mouse, true)
+	mouse.pressed = false
+	root.push_input(mouse, true)
+	await ticks(1)
+	check(player.state == player.State.ATTACK, "mouse on the arena still attacks")
+	root.size = Vector2i(390, 844)
+	await ticks(1)
+	var portrait := hud.get_node("Portrait") as Control
+	var thumb := center_of(portrait, "Joystick") + Vector2.RIGHT * (portrait.get_node("Joystick") as Control).get_global_rect().size.x * 0.33
+	var skill := center_of(portrait, "Skill2")
+	hud.remote_pointer(7, 1, 0, 390, 844, roundi(thumb.x), roundi(thumb.y), 0)
+	hud.remote_pointer(7, 2, 0, 390, 844, roundi(skill.x), roundi(skill.y), 0)
+	await ticks(1)
+	check(not player.stick_direction.is_zero_approx() and demo.get_node("Markers/Skill2").visible,
+		"portrait stick and skill accept input at their scene positions")
+	hud.remote_pointer(7, 0, -1, 0, 0, 0, 0, 0)
+	check(player.stick_direction.is_zero_approx() and skills == [1, 2, 3], "disconnect releases portrait stick and discards an aimed skill")
+	await ticks(ceili(10.1 * Engine.physics_ticks_per_second))
+	check(cubes.get_children().all(func(node): return not node.visible), "all three demo cubes expire")
+	player.position = Vector3(-6.5, 4.01, -8.75)
+	var deck_skill := center_of(portrait, "Skill1")
+	touch(1, deck_skill, true)
+	touch(1, deck_skill, false)
+	await ticks(1)
+	var deck_cube := cubes.get_child(0) as MeshInstance3D
+	check(deck_cube.visible and absf(deck_cube.global_position.y - deck_cube.scale.y * 0.5 - 4.0) < 0.03,
+		"tapping a skill on the high deck puts the cube at the caster's feet")

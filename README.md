@@ -13,11 +13,17 @@ An isometric character controller for RPGs and other 3D games. Move through a tr
 | Sword attack | Left mouse button or J |
 | Continue the combo | Press attack again during the current strike's combo window |
 
-On a touchscreen, use the stick and the two action buttons. Strikes and rolls follow the character's facing direction. The camera tilt in the player scene is 30°.
+The on-screen controls are always visible in Godot and in the Three.js build. The left stick selects one of eight directions at full speed. On the right, the large sword button attacks and the smaller button above it rolls. Both actions follow the character's facing direction. You can hold the stick with one finger and use an action with another.
+
+The three unlabelled utility buttons fire on press. Hold one of the three skill buttons to aim, then release to activate it or drag onto the **×** and release to cancel. Connect gameplay effects to the player's `utility_pressed(slot)` and `skill_requested(slot, aim)` signals. Slots are numbered 1–3 and the aim vector is in world space. The camera tilt in the player scene is 30°.
+
+In the training arena, the three skill buttons form an arc around attack and roll. Drag to move a square footprint across the ground, then release to spawn a rotating cube there. The slots reach 3, 5 and 7 units and spawn cubes with sides of 1, 2 and 3 units respectively. A tap places the cube at your feet. Each cube shrinks until it disappears.
 
 ## Run in Godot
 
-Open `project.godot` in Godot 4.8 and press **F5**. The main scene is `scenes/main.tscn`. The GDScript controller in `scripts/player/player.gd` handles movement, falling, rolling and attacks. Animation tracks control hit detection and the timing of follow-up strikes. The repository includes the Windows x64 native gateway library.
+Open `project.godot` in Godot 4.8 and press **F5**. The main scene is `scenes/main.tscn`. The controller in `scripts/player/player.gd` runs the active state on each physics tick. Idle, walking, falling, rolling and attacking each have a script in `scripts/player/states/`. Animation tracks control hit detection and the timing of follow-up strikes. The repository includes the Windows x64 native gateway library.
+
+To move the on-screen controls, open the [HUD scene](scenes/ui/mobile_controls.tscn) in the **2D** editor. Drag the individual controls inside `Landscape` (left frame) or `Portrait` (right frame). Each layout can be edited independently. Save the scene and press **F5** to try it. The Three.js preview reads the same scene on restart. Rebuild the standalone web game to include a saved layout change.
 
 ## Build for the web with Three.js
 

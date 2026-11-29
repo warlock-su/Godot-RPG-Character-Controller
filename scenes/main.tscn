@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://scripts/world/auto_hider.gd" id="5_hider"]
 [ext_resource type="PackedScene" path="res://scenes/training_target.tscn" id="6_target"]
 [ext_resource type="Texture2D" path="res://assets/textures/Green/texture_05.png" id="7_ramp_tiles"]
+[ext_resource type="PackedScene" path="res://scenes/ui/mobile_controls.tscn" id="8_controls"]
+[ext_resource type="Script" path="res://scripts/world/skill_demo.gd" id="9_skill_demo"]
 
 [sub_resource type="StandardMaterial3D" id="Ramp_tiles"]
 albedo_texture = ExtResource("7_ramp_tiles")
@@ -130,3 +132,17 @@ position = Vector3(0, 0.55, 1.25)
 rotation = Vector3(0, 0.7853982, 0)
 
 [node name="camera_rig" parent="." instance=ExtResource("4_camera_rig")]
+
+[node name="SkillDemo" type="Node3D" parent="." node_paths=PackedStringArray("caster")]
+script = ExtResource("9_skill_demo")
+caster = NodePath("../player")
+
+[node name="Markers" type="Node3D" parent="SkillDemo"]
+
+[node name="Cubes" type="Node3D" parent="SkillDemo"]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="Controls" parent="HUD" node_paths=PackedStringArray("player") instance=ExtResource("8_controls")]
+player = NodePath("../../player")

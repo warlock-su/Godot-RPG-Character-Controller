@@ -5,6 +5,11 @@
 [ext_resource type="AnimationLibrary" path="res://assets/animations/player_combat.tres" id="3_combat"]
 [ext_resource type="PackedScene" uid="uid://djk0mxm7louxr" path="res://assets/models/andie_sword.glb" id="4_sword"]
 [ext_resource type="PackedScene" path="res://scenes/player/blade_effects.tscn" id="5_effects"]
+[ext_resource type="Script" uid="uid://o6xvwc8s0pob" path="res://scripts/player/states/idle.gd" id="6_idle"]
+[ext_resource type="Script" uid="uid://br4une3fx1opc" path="res://scripts/player/states/walk.gd" id="7_walk"]
+[ext_resource type="Script" uid="uid://c3sagbmnipusl" path="res://scripts/player/states/fall.gd" id="8_fall"]
+[ext_resource type="Script" uid="uid://duxgcwqkan4bo" path="res://scripts/player/states/roll.gd" id="9_roll"]
+[ext_resource type="Script" uid="uid://d0wf2ap7u64vm" path="res://scripts/player/states/attack.gd" id="10_attack"]
 
 [sub_resource type="CylinderShape3D" id="Cylinder_player"]
 height = 1.8
@@ -15,6 +20,23 @@ size = Vector3(1.65, 1.25, 1.55)
 
 [node name="player" type="CharacterBody3D" unique_id=1373549304]
 script = ExtResource("1_controller")
+
+[node name="States" type="Node" parent="." unique_id=1221560267]
+
+[node name="Idle" type="Node" parent="States" unique_id=1811343409]
+script = ExtResource("6_idle")
+
+[node name="Walk" type="Node" parent="States" unique_id=144481784]
+script = ExtResource("7_walk")
+
+[node name="Fall" type="Node" parent="States" unique_id=1208337139]
+script = ExtResource("8_fall")
+
+[node name="Roll" type="Node" parent="States" unique_id=711232246]
+script = ExtResource("9_roll")
+
+[node name="Attack" type="Node" parent="States" unique_id=7615724]
+script = ExtResource("10_attack")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1256939846]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
@@ -32,14 +54,16 @@ collision_mask = 2
 [node name="player" parent="visuals" unique_id=774579059 instance=ExtResource("2_model")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
 
-[node name="RightGrip" type="BoneAttachment3D" parent="visuals/player/Rig/Skeleton3D" unique_id=314141047]
+[node name="RightGrip" type="BoneAttachment3D" parent="visuals/player/Rig/Skeleton3D" parent_id_path=PackedInt32Array(774579059, 1534701623) index="9" unique_id=314141047]
 bone_name = "RightHand"
+bone_idx = 81
 
 [node name="RightSword" parent="visuals/player/Rig/Skeleton3D/RightGrip" unique_id=996563464 instance=ExtResource("4_sword")]
 transform = Transform3D(-0.113385, 0.987954, 0.105316, -0.987954, -0.123347, 0.093451, 0.105316, -0.093451, 0.990038, 0.1336, 0.047114, -0.04088)
 
-[node name="LeftGrip" type="BoneAttachment3D" parent="visuals/player/Rig/Skeleton3D" unique_id=1997434314]
+[node name="LeftGrip" type="BoneAttachment3D" parent="visuals/player/Rig/Skeleton3D" parent_id_path=PackedInt32Array(774579059, 1534701623) index="10" unique_id=1997434314]
 bone_name = "LeftHand"
+bone_idx = 42
 
 [node name="LeftSword" parent="visuals/player/Rig/Skeleton3D/LeftGrip" unique_id=961456324 instance=ExtResource("4_sword")]
 transform = Transform3D(-0.11338, -0.987955, -0.105308, 0.987955, -0.12334, 0.093445, -0.105308, -0.093445, 0.990039, -0.1336, 0.047115, -0.040879)

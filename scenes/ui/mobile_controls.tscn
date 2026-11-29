@@ -1,0 +1,335 @@
+[gd_scene format=3 uid="uid://d20htj0ylynuy"]
+
+[ext_resource type="Script" uid="uid://dkq4i28jv1kp4" path="res://scripts/ui/mobile_controls.gd" id="1_hud"]
+[ext_resource type="Script" uid="uid://dtq4i8qfjn06a" path="res://scripts/ui/touch_control.gd" id="2_control"]
+
+[node name="Controls" type="Control" unique_id=1648720352]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_hud")
+
+[node name="Landscape" type="ReferenceRect" parent="." unique_id=1321068170]
+layout_mode = 0
+offset_right = 860.0
+offset_bottom = 480.0
+mouse_filter = 2
+border_color = Color(0.48, 0.68, 0.86, 0.65)
+
+[node name="Joystick" type="Control" parent="Landscape" unique_id=931782908]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 43.0
+offset_top = -145.0
+offset_right = 159.0
+offset_bottom = -29.0
+mouse_filter = 2
+script = ExtResource("2_control")
+
+[node name="Utility1" type="Control" parent="Landscape" unique_id=739682166]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -431.0
+offset_top = -68.0
+offset_right = -387.0
+offset_bottom = -24.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 1
+
+[node name="Utility2" type="Control" parent="Landscape" unique_id=953793029]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -376.0
+offset_top = -68.0
+offset_right = -332.0
+offset_bottom = -24.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 2
+
+[node name="Utility3" type="Control" parent="Landscape" unique_id=2139904713]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -321.0
+offset_top = -68.0
+offset_right = -277.0
+offset_bottom = -24.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 3
+
+[node name="Skill1" type="Control" parent="Landscape" unique_id=552592966]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -87.0
+offset_right = -164.0
+offset_bottom = -31.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 4
+
+[node name="Skill2" type="Control" parent="Landscape" unique_id=526170345]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -178.0
+offset_top = -160.0
+offset_right = -122.0
+offset_bottom = -104.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 5
+
+[node name="Skill3" type="Control" parent="Landscape" unique_id=330844365]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -102.0
+offset_top = -197.0
+offset_right = -46.0
+offset_bottom = -141.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 6
+
+[node name="Attack" type="Control" parent="Landscape" unique_id=234885381]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -144.0
+offset_top = -87.0
+offset_right = -66.0
+offset_bottom = -9.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 7
+
+[node name="Roll" type="Control" parent="Landscape" unique_id=2040930758]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -73.0
+offset_top = -118.0
+offset_right = -27.0
+offset_bottom = -72.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 8
+
+[node name="Cancel" type="Control" parent="Landscape" unique_id=248406960]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -67.0
+offset_top = -262.0
+offset_right = -13.0
+offset_bottom = -208.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 9
+
+[node name="Portrait" type="ReferenceRect" parent="." unique_id=1849744546]
+layout_mode = 0
+offset_left = 916.0
+offset_right = 1306.0
+offset_bottom = 590.0
+mouse_filter = 2
+border_color = Color(0.48, 0.68, 0.86, 0.65)
+
+[node name="Joystick" type="Control" parent="Portrait" unique_id=1209048869]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -137.0
+offset_right = 130.0
+offset_bottom = -21.0
+mouse_filter = 2
+script = ExtResource("2_control")
+
+[node name="Utility1" type="Control" parent="Portrait" unique_id=298185701]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -167.0
+offset_top = -324.0
+offset_right = -123.0
+offset_bottom = -280.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 1
+
+[node name="Utility2" type="Control" parent="Portrait" unique_id=2077453409]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -116.0
+offset_top = -324.0
+offset_right = -72.0
+offset_bottom = -280.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 2
+
+[node name="Utility3" type="Control" parent="Portrait" unique_id=636937744]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -65.0
+offset_top = -324.0
+offset_right = -21.0
+offset_bottom = -280.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 3
+
+[node name="Skill1" type="Control" parent="Portrait" unique_id=1620753641]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -197.5
+offset_top = -113.5
+offset_right = -141.5
+offset_bottom = -57.5
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 4
+
+[node name="Skill2" type="Control" parent="Portrait" unique_id=1353403325]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -160.01
+offset_top = -195.763
+offset_right = -104.01
+offset_bottom = -139.763
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 5
+
+[node name="Skill3" type="Control" parent="Portrait" unique_id=788722618]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -73.33
+offset_top = -221.439
+offset_right = -17.33
+offset_bottom = -165.439
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 6
+
+[node name="Attack" type="Control" parent="Portrait" unique_id=1088106050]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -113.0
+offset_top = -91.0
+offset_right = -35.0
+offset_bottom = -13.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 7
+
+[node name="Roll" type="Control" parent="Portrait" unique_id=453336644]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -70.0
+offset_top = -142.0
+offset_right = -24.0
+offset_bottom = -96.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 8
+
+[node name="Cancel" type="Control" parent="Portrait" unique_id=1770724997]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -75.0
+offset_top = -282.0
+offset_right = -21.0
+offset_bottom = -228.0
+mouse_filter = 2
+script = ExtResource("2_control")
+slot = 9

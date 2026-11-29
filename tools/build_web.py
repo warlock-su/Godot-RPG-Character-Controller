@@ -31,6 +31,9 @@ def prepare_gateway(destination):
         source.extractall(destination)
     run("git", "apply", "--no-index", "--directory=assets",
         ROOT / "preview/gateway-controls.patch", cwd=destination)
+    viewer_source = destination / "assets/viewer"
+    shutil.copy2(ROOT / "preview/web_hud.js", viewer_source)
+    shutil.copy2(ROOT / "assets/ui/controls.svg", viewer_source)
 
 
 def build(args):
@@ -67,9 +70,15 @@ def build(args):
             raise RuntimeError("Godot did not bake the arena floor")
 
         site = temp / "site"
-        # Godot's resource dependency scan omits GDScript preload() targets here.
-        script_resources = ["res://preview/hit_burst.gd", "res://assets/effects/blade_material.tres",
-                            "res://scenes/player/hit_sparks.tscn"]
+        # These dependencies are reached through GDScript rather than scene resource links.
+        script_resources = [
+            "res://preview/hit_burst.gd",
+            "res://assets/effects/blade_material.tres",
+            "res://assets/ui/controls.svg",
+            "res://scenes/player/hit_sparks.tscn",
+            "res://scripts/player/states/player_state.gd",
+            "res://scripts/player/states/movement_state.gd",
+        ]
         options = argparse.Namespace(out=site, template=args.template, scene=SCENE,
                                      web_lock=None, update=False, extra_resource=script_resources)
         export_web(project, work, args.godot, options)
